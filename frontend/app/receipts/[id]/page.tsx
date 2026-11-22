@@ -1,5 +1,5 @@
 "use client";
-
+import { useOrganisation } from "@/contexts/OrganisationContext";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase/client";
@@ -105,6 +105,12 @@ type Movement = {
 };
 
 export default function ReceiptPage() {
+    const {
+    selectedOrganisation,
+    selectedSite,
+    loading: organisationLoading,
+    siteLoading,
+  } = useOrganisation();
   const params = useParams();
   const id = params.id as string;
 
@@ -117,73 +123,97 @@ export default function ReceiptPage() {
   const [error, setError] =
     useState("");
 
-  useEffect(() => {
-    const loadReceipt = async () => {
-      setLoading(true);
-      setError("");
+  
+useEffect(() => {
+  let isActive = true;
 
-      try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
+  const loadReceipt = async () => {
+    setLoading(true);
+    setError("");
 
-        if (!user) {
-          throw new Error(
-            "You are not authenticated.",
-          );
-        }
+    if (organisationLoading || siteLoading) {
+      return;
+    }
 
-        const { data, error } =
-          await supabase
-            .from("movements")
-            .select(
-              `
-                id,
-                status,
-                unique_reference_id,
-                date_time_received,
-                waste_tracking_id,
-                compliance_status,
-                defra_status,
-                defra_response,
-                receipt_data,
-                created_at
-              `,
-            )
-            .eq("id", id)
-            .single();
+    if (!selectedOrganisation || !selectedSite) {
+      setError(
+        "Please select an organisation and site to view this receipt.",
+      );
+      setLoading(false);
+      return;
+    }
 
-        if (error) {
-          throw error;
-        }
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
 
-        if (!data) {
-          throw new Error(
-            "Receipt not found.",
-          );
-        }
+      if (!user) {
+        throw new Error("You are not authenticated.");
+      }
 
+      const { data, error } = await supabase
+        .from("movements")
+        .select(
+          `
+            id,
+            status,
+            unique_reference_id,
+            date_time_received,
+            waste_tracking_id,
+            compliance_status,
+            defra_status,
+            defra_response,
+            receipt_data,
+            created_at
+          `,
+        )
+        .eq("id", id)
+        .eq("site_id", selectedSite.site_id)
+        .single();
+
+      if (error) {
+        throw error;
+      }
+
+      if (!data) {
+        throw new Error("Receipt not found.");
+      }
+
+      if (isActive) {
         setMovement(data as Movement);
-      } catch (error) {
-        console.error(
-          "Failed to load receipt:",
-          error,
-        );
+      }
+    } catch (error) {
+      console.error("Failed to load receipt:", error);
 
+      if (isActive) {
         setError(
           error instanceof Error
             ? error.message
             : "The receipt could not be loaded.",
         );
-      } finally {
+      }
+    } finally {
+      if (isActive) {
         setLoading(false);
       }
-    };
-
-    if (id) {
-      loadReceipt();
     }
-  }, [id]);
+  };
+
+  if (id) {
+    void loadReceipt();
+  }
+
+  return () => {
+    isActive = false;
+  };
+}, [
+  id,
+  organisationLoading,
+  siteLoading,
+  selectedOrganisation?.organisation_id,
+  selectedSite?.site_id,
+]);
 
   if (loading) {
     return (

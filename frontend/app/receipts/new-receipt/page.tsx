@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase/client";
+import { useOrganisation } from "@/contexts/OrganisationContext";
 
 import MovementSection from "./components/MovementSection";
 import WasteItemsSection, {
@@ -116,6 +117,10 @@ const getReferenceTypeLabel = (
 };
 
 export default function NewReceiptPage() {
+    const {
+    selectedOrganisation,
+    selectedSite,
+  } = useOrganisation();
   const [currentStep, setCurrentStep] = useState(1);
 
   const [dateTimeReceived, setDateTimeReceived] =
@@ -723,7 +728,13 @@ const [isSubmitting, setIsSubmitting] =
   setSubmitted(false);
 
   try {
-    const payload = buildReceiptPayload();
+    if (!selectedOrganisation || !selectedSite) {
+  throw new Error(
+    "Please select an organisation and site before submitting a receipt.",
+  );
+}
+
+const payload = buildReceiptPayload();
 
     const {
       data: { session },
@@ -740,6 +751,8 @@ const [isSubmitting, setIsSubmitting] =
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${session.access_token}`,
+          "X-Organisation-ID": selectedOrganisation.organisation_id,
+          "X-Site-ID": selectedSite.site_id,
         },
         body: JSON.stringify(payload),
       },

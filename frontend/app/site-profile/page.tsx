@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useOrganisation } from "@/contexts/OrganisationContext";
 import { supabase } from "@/lib/supabase/client";
 
 type SiteProfile = {
@@ -21,6 +22,12 @@ const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
 export default function SiteProfilePage() {
+    const {
+    selectedOrganisation,
+    selectedSite,
+    loading: organisationLoading,
+    siteLoading,
+  } = useOrganisation();
   const [profile, setProfile] = useState<SiteProfile>({
     organisation_name: "",
     site_name: "",
@@ -39,63 +46,93 @@ export default function SiteProfilePage() {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
-  useEffect(() => {
-    async function loadSiteProfile() {
-      try {
-        setLoading(true);
-        setError("");
+  
+useEffect(() => {
+  let isActive = true;
 
-        const {
-          data: { session },
-        } = await supabase.auth.getSession();
+  async function loadSiteProfile() {
+    setLoading(true);
+    setError("");
 
-        if (!session?.access_token) {
-          throw new Error("You are not authenticated.");
-        }
+    // Wait until the organisation and site selections have loaded.
+    if (organisationLoading || siteLoading) {
+      return;
+    }
 
-        const response = await fetch(`${API_BASE_URL}/site-profile`, {
-          headers: {
-            Authorization: `Bearer ${session.access_token}`,
-          },
+    // Don't request a profile without a valid selection.
+    if (!selectedOrganisation || !selectedSite) {
+      setError("Please select an organisation and site to view the Site Profile.");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      if (!session?.access_token) {
+        throw new Error("You are not authenticated.");
+      }
+
+      const response = await fetch(`${API_BASE_URL}/site-profile`, {
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          "X-Organisation-ID": selectedOrganisation.organisation_id,
+          "X-Site-ID": selectedSite.site_id,
+        },
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => null);
+
+        console.error("Site Profile request failed:", {
+          status: response.status,
+          statusText: response.statusText,
+          body: errorData,
         });
 
+        throw new Error(
+          typeof errorData?.detail === "string"
+            ? `Site Profile failed (${response.status}): ${errorData.detail}`
+            : `Site Profile failed (${response.status}): ${response.statusText}`,
+        );
+      }
 
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => null);
+      const data: SiteProfile = await response.json();
 
-          console.error("Site Profile request failed:", {
-            status: response.status,
-            statusText: response.statusText,
-            body: errorData,
-          });
-
-          throw new Error(
-            typeof errorData?.detail === "string"
-              ? `Site Profile failed (${response.status}): ${errorData.detail}`
-              : `Site Profile failed (${response.status}): ${response.statusText}`,
-          );
-        }
-
-        const data: SiteProfile = await response.json();
-
+      if (isActive) {
         setProfile(data);
+      }
+    } catch (err) {
+      console.error(err);
 
-      } catch (err) {
-        console.error(err);
-
+      if (isActive) {
         setError(
           err instanceof Error
             ? err.message
             : "We couldn't load your Site Profile.",
         );
-
-      } finally {
+      }
+    } finally {
+      if (isActive) {
         setLoading(false);
       }
     }
+  }
 
-    loadSiteProfile();
-  }, []);
+  void loadSiteProfile();
+
+  return () => {
+    isActive = false;
+  };
+}, [
+  organisationLoading,
+  siteLoading,
+  selectedOrganisation?.organisation_id,
+  selectedSite?.site_id,
+]);
+
 
   function updateProfile(
     field: keyof SiteProfile,
@@ -124,53 +161,62 @@ export default function SiteProfilePage() {
     setSaved(false);
   }
 
-  async function saveSiteProfile() {
-    try {
-      setSaving(true);
-      setError("");
-      setSaved(false);
+  
+async function saveSiteProfile() {
+  try {
+    setSaving(true);
+    setError("");
+    setSaved(false);
 
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-
-      if (!session?.access_token) {
-        throw new Error("You are not authenticated.");
-      }
-
-      const response = await fetch(`${API_BASE_URL}/site-profile`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify(profile),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => null);
-
-        throw new Error(
-          errorData?.detail || "Failed to save Site Profile.",
-        );
-      }
-
-      const savedProfile: SiteProfile = await response.json();
-
-      setProfile(savedProfile);
-      setSaved(true);
-    } catch (err) {
-      console.error(err);
-
-      setError(
-        err instanceof Error
-          ? err.message
-          : "We couldn't save your Site Profile.",
+    if (!selectedOrganisation || !selectedSite) {
+      throw new Error(
+        "Please select an organisation and site before saving your Site Profile.",
       );
-    } finally {
-      setSaving(false);
     }
+
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+
+    if (!session?.access_token) {
+      throw new Error("You are not authenticated.");
+    }
+
+    const response = await fetch(`${API_BASE_URL}/site-profile`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${session.access_token}`,
+        "X-Organisation-ID": selectedOrganisation.organisation_id,
+        "X-Site-ID": selectedSite.site_id,
+      },
+      body: JSON.stringify(profile),
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => null);
+
+      throw new Error(
+        errorData?.detail || "Failed to save Site Profile.",
+      );
+    }
+
+    const savedProfile: SiteProfile = await response.json();
+
+    setProfile(savedProfile);
+    setSaved(true);
+  } catch (err) {
+    console.error(err);
+
+    setError(
+      err instanceof Error
+        ? err.message
+        : "We couldn't save your Site Profile.",
+    );
+  } finally {
+    setSaving(false);
   }
+}
 
   if (loading) {
     return (
