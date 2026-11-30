@@ -6,6 +6,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from backend.auth.dependencies import get_authenticated_user_id
+from backend.auth.access_context import OrganisationAccessContext
+from backend.auth.access_dependencies import get_access_context
 from backend.database.supabase_client import supabase
 from backend.stripe.client import stripe_client, STRIPE_MODE
 
@@ -71,24 +73,7 @@ BLOCKING_SUBSCRIPTION_STATUSES = {
 }
 
 
-def get_organisation_id(user_id: str) -> str:
-    membership_result = (
-        supabase
-        .table("organisation_members")
-        .select("organisation_id")
-        .eq("user_id", user_id)
-        .order("created_at", desc=False)
-        .limit(1)
-        .execute()
-    )
 
-    if not membership_result.data:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No organisation membership found.",
-        )
-
-    return membership_result.data[0]["organisation_id"]
 
 
 def get_organisation_name(organisation_id: str) -> str:
@@ -401,7 +386,14 @@ def get_open_checkout_session(
 def create_checkout_session(
     payload: CheckoutRequest,
     user_id: str = Depends(get_authenticated_user_id),
+    access_context: OrganisationAccessContext = Depends(get_access_context),
 ):
+    if access_context.role != "OWNER":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only an organisation owner can manage billing.",
+        )
+
     plan = payload.plan.strip().lower()
 
     # ---------------------------------------------------------
@@ -429,7 +421,7 @@ def create_checkout_session(
     # 2. Resolve the organisation and authenticated user's email
     # ---------------------------------------------------------
 
-    organisation_id = get_organisation_id(user_id)
+    organisation_id = access_context.organisation_id
     organisation_name = get_organisation_name(organisation_id)
     email = get_user_email(user_id)
 
@@ -567,9 +559,15 @@ class ExpireCheckoutSessionRequest(BaseModel):
 def expire_checkout_session(
     payload: ExpireCheckoutSessionRequest,
     user_id: str = Depends(get_authenticated_user_id),
+    access_context: OrganisationAccessContext = Depends(get_access_context),
 ):
-    organisation_id = get_organisation_id(user_id)
+    if access_context.role != "OWNER":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only an organisation owner can manage billing.",
+        )
 
+    organisation_id = access_context.organisation_id
     try:
         customer_id = (
             supabase

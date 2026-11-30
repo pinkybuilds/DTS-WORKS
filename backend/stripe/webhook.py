@@ -1,4 +1,3 @@
-
 import logging
 import os
 import uuid
@@ -165,7 +164,18 @@ def get_invoice_subscription_id(invoice: dict) -> str | None:
 
 
 
-def sync_subscription(subscription: dict) -> tuple[str, str]:
+def sync_subscription(
+    subscription: dict,
+    stripe_event_created: int,
+    event_type: str,
+    invoice_id: str | None = None,
+) -> tuple[str, str]:
+    if (
+        not isinstance(stripe_event_created, int)
+        or isinstance(stripe_event_created, bool)
+        or stripe_event_created <= 0
+    ):
+        raise ValueError("Stripe event has an invalid creation timestamp.")
     stripe_subscription_id = subscription.get("id")
 
     if not stripe_subscription_id:
@@ -246,21 +256,39 @@ def sync_subscription(subscription: dict) -> tuple[str, str]:
         "updated_at": now_iso(),
     }
 
-    result = (
-        supabase.table("subscriptions")
-        .upsert(
-            subscription_data,
-            on_conflict="stripe_subscription_id",
-        )
-        .execute()
-    )
+    result = supabase.rpc(
+        "sync_stripe_subscription",
+        {
+            "p_subscription_data": subscription_data,
+            "p_event_created": stripe_event_created,
+            "p_event_type": event_type,
+            "p_invoice_id": invoice_id,
+        },
+    ).execute()
 
     if not result.data:
         raise RuntimeError(
-            "Stripe subscription could not be saved to Supabase."
+            "Stripe subscription could not be synchronised to Supabase."
         )
 
-    return result.data[0]["id"], organisation_id
+    synced = result.data[0]
+
+    if synced["organisation_id"] != organisation_id:
+        raise ValueError(
+            "Stripe subscription organisation does not match "
+            "the existing DTS Works subscription record."
+        )
+
+    if not synced["applied"]:
+        logger.info(
+            "Older Stripe subscription event ignored: "
+            "event_type=%s event_created=%s subscription_id=%s",
+            event_type,
+            stripe_event_created,
+            stripe_subscription_id,
+        )
+
+    return synced["subscription_id"], organisation_id
 
 
 def mark_billing_event_failed(
@@ -354,6 +382,17 @@ async def stripe_webhook(request: Request):
     event = to_plain_dict(event)
     stripe_event_id = event.get("id")
     event_type = event.get("type")
+    stripe_event_created = event.get("created")
+
+    if (
+        not isinstance(stripe_event_created, int)
+        or isinstance(stripe_event_created, bool)
+        or stripe_event_created <= 0
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Stripe event is missing a valid creation timestamp.",
+        )
 
     if not stripe_event_id or not event_type:
         raise HTTPException(
@@ -549,7 +588,9 @@ async def stripe_webhook(request: Request):
         try:
             if event_type.startswith("customer.subscription."):
                 subscription_id, organisation_id = sync_subscription(
-                    stripe_subscription
+                    stripe_subscription,
+                     stripe_event_created,
+                     event_type,
                 )
 
             elif event_type == "checkout.session.completed":
@@ -559,7 +600,9 @@ async def stripe_webhook(request: Request):
                     )
 
                 subscription_id, organisation_id = sync_subscription(
-                    stripe_subscription
+                    stripe_subscription,
+                    stripe_event_created,
+                    event_type,
                 )
 
             elif event_type in (
@@ -572,7 +615,10 @@ async def stripe_webhook(request: Request):
                     )
 
                 subscription_id, organisation_id = sync_subscription(
-                    stripe_subscription
+                    stripe_subscription,
+                    stripe_event_created,
+                    event_type,
+                    event_object.get("id"),
                 )
             else:
                 subscription_id = None

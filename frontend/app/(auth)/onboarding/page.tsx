@@ -32,6 +32,7 @@ type OnboardingDraft = {
   selectedPlan?: Plan | "";
   checkoutAttemptId?: string;
   checkoutSessionId?: string;
+  organisationId?: string;
   onboardingSaved?: boolean;
 };
 
@@ -106,6 +107,7 @@ export default function OnboardingPage() {
   const cancellationRequestStarted = useRef(false);
 
   const [onboardingSaved, setOnboardingSaved] = useState(false);
+  const [organisationId, setOrganisationId] = useState("");
 
   const [isDraftLoaded, setIsDraftLoaded] = useState(false);
 
@@ -184,6 +186,7 @@ try {
       }
 
       setOnboardingSaved(draft.onboardingSaved ?? false);
+      setOrganisationId(draft.organisationId ?? "");
 
 setCheckoutAttemptId(draft.checkoutAttemptId ?? "");
 
@@ -209,6 +212,7 @@ setCheckoutSessionId(
 
   if (params.get("checkout") !== "cancelled") return;
 
+  if (!organisationId) return;
   if (cancellationRequestStarted.current) return;
 
   cancellationRequestStarted.current = true;
@@ -242,6 +246,7 @@ setCheckoutSessionId(
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${data.session.access_token}`,
+             "X-Organisation-ID": organisationId,
           },
           body: JSON.stringify({
             session_id: checkoutSessionId,
@@ -323,7 +328,7 @@ setCheckoutSessionId(
   };
 
   void expireCancelledCheckout();
-}, [isDraftLoaded, checkoutSessionId]);
+}, [isDraftLoaded, checkoutSessionId, organisationId]);
 
   /*
    * Persist the onboarding draft so the user can leave and
@@ -351,6 +356,7 @@ setCheckoutSessionId(
   checkoutAttemptId,
   checkoutSessionId,
   onboardingSaved,
+  organisationId,
 };
 
     sessionStorage.setItem(
@@ -374,6 +380,7 @@ setCheckoutSessionId(
     checkoutAttemptId,
     checkoutSessionId,
     onboardingSaved,
+   organisationId,
   ]);
 
   const clearErrors = () => {
@@ -632,6 +639,8 @@ setCheckoutSessionId(
 
       let result: {
         detail?: string | Array<{ msg?: string }>;
+        organisation_id?: string;
+       site_id?: string;
       } = {};
 
       try {
@@ -695,11 +704,20 @@ setCheckoutSessionId(
       }
 
       /*
-       * The organisation/site/profile/legal information now exists
-       * in DTS Works, so the user can safely proceed to payment.
-       */
-      setOnboardingSaved(true);
-      setStep(4);
+ * The organisation/site/profile/legal information now exists
+ * in DTS Works, so the user can safely proceed to payment.
+ */
+if (!result.organisation_id) {
+  setSubmitErrorType("server");
+  setSubmitError(
+    "Your setup was saved, but we couldn't identify your organisation. Please refresh and try again.",
+  );
+  return;
+}
+
+setOrganisationId(result.organisation_id);
+setOnboardingSaved(true);
+setStep(4);
     } catch (error) {
       console.error(
         "Unexpected onboarding error:",
@@ -751,7 +769,13 @@ setCheckoutSessionId(
 
       return;
     }
-
+if (!organisationId) {
+  setSubmitErrorType("server");
+  setSubmitError(
+    "Your organisation could not be identified. Please refresh your setup and try again.",
+  );
+  return;
+}
     setIsSubmitting(true);
 
     try {
@@ -801,6 +825,7 @@ setCheckoutSessionId(
             headers: {
               "Content-Type": "application/json",
               Authorization: `Bearer ${session.access_token}`,
+            "X-Organisation-ID": organisationId,
             },
             body: JSON.stringify({
               plan: selectedPlan,
