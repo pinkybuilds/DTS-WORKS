@@ -1,4 +1,6 @@
-"use client"
+
+"use client";
+
 import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
@@ -29,11 +31,12 @@ export default function LoginPage() {
       email,
       password,
     });
-   
+
     console.log("SIGNED-IN USER:", {
-  id: data.user?.id,
-  email: data.user?.email,
-});
+      id: data.user?.id,
+      email: data.user?.email,
+    });
+
     if (error) {
       setErrorMessage(error.message);
       setIsSigningIn(false);
@@ -59,7 +62,6 @@ export default function LoginPage() {
       });
 
       if (response.ok) {
-        // Account setup is complete.
         window.location.href = "/";
         return;
       }
@@ -74,10 +76,9 @@ export default function LoginPage() {
       }
 
       if (response.status === 404) {
-  window.location.href = "/onboarding";
-  return;
-}
-      
+        window.location.href = "/onboarding";
+        return;
+      }
 
       setErrorMessage(
         detail || "We could not check your account setup. Please try again.",
@@ -207,6 +208,15 @@ export default function LoginPage() {
                     </svg>
                   )}
                 </button>
+              </div>
+
+              <div className="mt-2 text-right">
+                <Link
+                  href="/forgot-password"
+                  className="text-sm font-medium text-slate-300 underline underline-offset-4 transition hover:text-white"
+                >
+                  Forgot password?
+                </Link>
               </div>
             </div>
 

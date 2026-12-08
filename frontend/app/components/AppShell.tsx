@@ -23,6 +23,8 @@ export default function AppShell({
     pathname === "/signup" ||
     pathname === "/onboarding" ||
     pathname === "/terms" ||
+    pathname === "/forgot-password" ||
+    pathname === "/reset-password" ||
     pathname === "/privacy";
 
   useEffect(() => {

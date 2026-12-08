@@ -1,0 +1,10 @@
+ backend/main.py                                    |  47 [32m+++[m[31m---[m
+ backend/organisations/router.py                    |  39 [32m++++[m[31m-[m
+ backend/site_profile/repository.py                 |  51 [32m+[m[31m------[m
+ backend/tests/unit/test_organisations_router.py    |  88 [32m++++++++++++[m
+ backend/tests/unit/test_site_profile_repository.py | 136 [32m++++++++++++++++++[m
+ frontend/app/components/AppNavigation.tsx          | 111 [32m++++++++++++[m[31m--[m
+ frontend/app/page.tsx                              |  91 [32m++++++++++[m[31m--[m
+ frontend/app/receipts/page.tsx                     | 102 [32m++++++++[m[31m-----[m
+ frontend/contexts/OrganisationContext.tsx          | 159 [32m+++++++++++++++++++[m[31m--[m
+ 9 files changed, 686 insertions(+), 138 deletions(-)

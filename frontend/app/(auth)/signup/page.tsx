@@ -1,3 +1,4 @@
+
 "use client";
 
 import Image from "next/image";
@@ -17,41 +18,68 @@ export default function SignupPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [isCreatingAccount, setIsCreatingAccount] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
+  const [isResending, setIsResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState("");
 
+  // CREATE ACCOUNT
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-  event.preventDefault();
+    event.preventDefault();
 
-  setErrorMessage("");
-  setSuccessMessage("");
+    setErrorMessage("");
+    setSuccessMessage("");
+    setResendMessage("");
 
-  if (password !== confirmPassword) {
-    setErrorMessage("Passwords do not match.");
-    return;
-  }
+    if (password !== confirmPassword) {
+      setErrorMessage("Passwords do not match.");
+      return;
+    }
 
-  setIsCreatingAccount(true);
+    setIsCreatingAccount(true);
 
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-  });
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+    });
 
-  if (error) {
-    setErrorMessage(error.message);
-    setIsCreatingAccount(false);
-    return;
-  }
+    if (error) {
+      setErrorMessage(error.message);
+      setIsCreatingAccount(false);
+      return;
+    }
 
-  if (!data.session) {
-    setSuccessMessage(
-      "Account created. Please check your email to confirm your account before signing in.",
-    );
-    setIsCreatingAccount(false);
-    return;
-  }
+    if (!data.session) {
+      setSuccessMessage(
+        "Account created. Please check your email to confirm your account before signing in.",
+      );
+      setIsCreatingAccount(false);
+      return;
+    }
 
-  window.location.href = "/onboarding";
-};
+    window.location.href = "/onboarding";
+  };
+
+  // RESEND CONFIRMATION EMAIL
+  const handleResendConfirmation = async () => {
+    setErrorMessage("");
+    setResendMessage("");
+    setIsResending(true);
+
+    const { error } = await supabase.auth.resend({
+      type: "signup",
+      email: email.trim(),
+    });
+
+    if (error) {
+      setErrorMessage(error.message);
+    } else {
+      setResendMessage(
+        "A new confirmation email has been sent. Please check your inbox.",
+      );
+    }
+
+    setIsResending(false);
+  };
+
   return (
     <main className="min-h-screen bg-[#0B1730] text-white">
       <header className="px-6 py-6 sm:px-10 sm:py-8">
@@ -130,9 +158,7 @@ export default function SignupPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((current) => !current)}
-                  aria-label={
-                    showPassword ? "Hide password" : "Show password"
-                  }
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                   className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-slate-500 transition hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#1E3768]/40"
                 >
                   {showPassword ? (
@@ -189,9 +215,7 @@ export default function SignupPage() {
                   required
                   minLength={6}
                   value={confirmPassword}
-                  onChange={(event) =>
-                    setConfirmPassword(event.target.value)
-                  }
+                  onChange={(event) => setConfirmPassword(event.target.value)}
                   className="w-full rounded-lg border border-slate-500/50 bg-white px-4 py-3 pr-12 text-base text-slate-900 outline-none transition focus:border-[#1E3768] focus:ring-2 focus:ring-[#1E3768]/40"
                   placeholder="Confirm your password"
                 />
@@ -246,22 +270,41 @@ export default function SignupPage() {
             </div>
 
             {successMessage && (
-  <p
-    role="status"
-    className="rounded-lg border border-emerald-300/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"
-  >
-    {successMessage}
-  </p>
-)}
+              <>
+                <p
+                  role="status"
+                  className="rounded-lg border border-emerald-300/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200"
+                >
+                  {successMessage}
+                </p>
 
-{errorMessage && (
-  <p
-    role="alert"
-    className="rounded-lg border border-red-300/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
-  >
-    {errorMessage}
-  </p>
-)}
+                <button
+                  type="button"
+                  onClick={handleResendConfirmation}
+                  disabled={isResending || !email.trim()}
+                  className="w-full rounded-lg border border-white/30 px-4 py-3 text-sm font-medium text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isResending
+                    ? "Sending..."
+                    : "Resend confirmation email"}
+                </button>
+
+                {resendMessage && (
+                  <p role="status" className="text-sm text-emerald-200">
+                    {resendMessage}
+                  </p>
+                )}
+              </>
+            )}
+
+            {errorMessage && (
+              <p
+                role="alert"
+                className="rounded-lg border border-red-300/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
+              >
+                {errorMessage}
+              </p>
+            )}
 
             <button
               type="submit"
