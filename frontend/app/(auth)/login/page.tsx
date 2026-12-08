@@ -27,10 +27,15 @@ export default function LoginPage() {
     setErrorMessage("");
     setIsSigningIn(true);
 
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
+    
+const { data, error } = await supabase.auth.signUp({
+  email,
+  password,
+  options: {
+    emailRedirectTo: `${window.location.origin}/onboarding`,
+  },
+});
+
 
     console.log("SIGNED-IN USER:", {
       id: data.user?.id,
@@ -43,6 +48,7 @@ export default function LoginPage() {
       return;
     }
 
+    
     const accessToken = data.session?.access_token;
 
     if (!accessToken) {
@@ -54,43 +60,44 @@ export default function LoginPage() {
     }
 
     try {
-      const response = await fetch(`${API_BASE_URL}/site-profile`, {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
+      // First, check whether this user belongs to an organisation.
+      const organisationsResponse = await fetch(
+        `${API_BASE_URL}/organisations`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
         },
-      });
+      );
 
-      if (response.ok) {
-        window.location.href = "/";
+      if (!organisationsResponse.ok) {
+        setErrorMessage(
+          "We could not check your organisation setup. Please try again.",
+        );
+        setIsSigningIn(false);
         return;
       }
 
-      let detail = "";
+      const organisations = await organisationsResponse.json();
 
-      try {
-        const errorData = await response.json();
-        detail = errorData?.detail || "";
-      } catch {
-        // Ignore invalid or non-JSON error responses.
-      }
-
-      if (response.status === 404) {
+      // New customers have no membership yet.
+      // Send them to onboarding to create their organisation.
+      if (!Array.isArray(organisations) || organisations.length === 0) {
         window.location.href = "/onboarding";
         return;
       }
 
-      setErrorMessage(
-        detail || "We could not check your account setup. Please try again.",
-      );
-      setIsSigningIn(false);
+      // Existing organisation members can continue to the app.
+      window.location.href = "/";
+      return;
     } catch {
       setErrorMessage(
         "We could not connect to DTS Works. Please try again.",
       );
       setIsSigningIn(false);
     }
-  };
+    };
 
   return (
     <main className="min-h-screen bg-[#0B1730] text-white">
