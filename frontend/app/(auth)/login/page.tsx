@@ -28,13 +28,12 @@ export default function LoginPage() {
     setIsSigningIn(true);
 
     
-const { data, error } = await supabase.auth.signUp({
+
+const { data, error } = await supabase.auth.signInWithPassword({
   email,
   password,
-  options: {
-    emailRedirectTo: `${window.location.origin}/onboarding`,
-  },
 });
+
 
 
     console.log("SIGNED-IN USER:", {
